@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Органическая химия — Интерактивный атлас</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --glow-left-hue: 208;
+      --glow-right-hue: 268;
+      --glow-left-alpha: 0.22;
+      --glow-right-alpha: 0.22;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #0f172a;
+      user-select: none;
+    }
+
+    /* Рассеянный свет только по левому и правому краям экрана */
+    .ambient-sides {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        radial-gradient(
+          ellipse 18vw 78vh at 0% 50%,
+          hsla(var(--glow-left-hue), 58%, 68%, var(--glow-left-alpha)) 0%,
+          hsla(var(--glow-left-hue), 52%, 76%, calc(var(--glow-left-alpha) * 0.35)) 45%,
+          transparent 100%
+        ),
+        radial-gradient(
+          ellipse 18vw 78vh at 100% 50%,
+          hsla(var(--glow-right-hue), 58%, 68%, var(--glow-right-alpha)) 0%,
+          hsla(var(--glow-right-hue), 52%, 76%, calc(var(--glow-right-alpha) * 0.35)) 45%,
+          transparent 100%
+        );
+      filter: blur(18px);
+    }
+
+    #stage-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 2;
+      touch-action: none;
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      box-shadow:
+        0 10px 28px -12px rgba(15, 23, 42, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.24s ease,
+                  border-color 0.24s ease,
+                  opacity 0.24s ease;
+    }
+
+    .glass-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow:
+        0 14px 34px -12px rgba(15, 23, 42, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 1);
+      border-color: rgba(15, 23, 42, 0.2);
+    }
+
+    .glass-btn:active:not(:disabled) {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+      color: #ffffff;
+      box-shadow:
+        0 14px 30px -10px rgba(15, 23, 42, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.24s ease,
+                  opacity 0.24s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 18px 36px -12px rgba(15, 23, 42, 0.46);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .slide-card {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(15, 23, 42, 0.09);
+      box-shadow: 0 20px 50px -22px rgba(15, 23, 42, 0.22);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .toast-msg {
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- Рассеянный свет только по левому и правому краям -->
+  <div class="ambient-sides" aria-hidden="true"></div>
+
+  <!-- Основной холст анимаций -->
+  <canvas id="stage-canvas"></canvas>
+
+  <!-- Верхняя панель навигации -->
+  <header class="fixed top-0 left-0 right-0 z-20 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between pointer-events-none">
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button
+        id="btn-home"
+        type="button"
+        class="glass-btn hidden px-4 py-2.5 rounded-full text-sm font-medium text-slate-800 flex items-center gap-2 cursor-pointer"
+        aria-label="Главная"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+        </svg>
+        <span>Главная</span>
+      </button>
+
+      <div id="brand-badge" class="glass-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium text-slate-700 flex items-center gap-2">
+        <span id="brand-dot" class="w-2.5 h-2.5 rounded-full transition-colors duration-500" style="background-color:#7aa6d6;"></span>
+        <span>ХимСфера</span>
+      </div>
+    </div>
+
+    <div id="class-header-info" class="hidden pointer-events-auto glass-btn px-4 py-2 rounded-full text-right">
+      <div id="header-class-title" class="text-xs sm:text-sm font-semibold text-slate-900"></div>
+      <div id="header-class-formula" class="text-[11px] text-slate-500"></div>
+    </div>
+  </header>
+
+  <!-- Статус колеса фортуны -->
+  <div id="wheel-status-pill" class="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-20 hidden pointer-events-none">
+    <div id="wheel-status-text" class="glass-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium text-slate-700 whitespace-nowrap">
+      Нажмите «Крутить колесо»
+    </div>
+  </div>
+
+  <!-- Нижняя панель управления -->
+  <footer id="bottom-controls" class="fixed bottom-5 sm:bottom-7 left-0 right-0 z-20 px-4 flex flex-col items-center gap-3 pointer-events-none">
+    <!-- Начальный экран -->
+    <div id="entry-controls" class="pointer-events-auto flex items-center justify-center">
+      <button
+        id="btn-start"
+        type="button"
+        class="primary-btn px-8 py-3.5 sm:px-10 sm:py-4 rounded-full text-sm sm:text-base font-semibold tracking-wide cursor-pointer"
+      >
+        Начать просмотр
+      </button>
+    </div>
+
+    <!-- Режим кольца и колеса -->
+    <div id="wheel-controls" class="hidden pointer-events-auto flex flex-col items-center gap-2.5 w-full max-w-xl">
+      <div id="selected-action-wrap" class="hidden">
+        <button
+          id="btn-show-class"
+          type="button"
+          class="primary-btn px-7 py-3 rounded-full text-sm sm:text-base font-semibold cursor-pointer"
+        >
+          Показать о ...
+        </button>
+      </div>
+
+      <div class="flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap">
+        <button
+          id="btn-toggle-wheel"
+          type="button"
+          class="glass-btn px-5 py-2.5 sm:px-6 sm:py-3 rounded-full text-sm font-semibold text-slate-800 flex items-center gap-2 cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 3v9l6 3" />
+          </svg>
+          <span id="btn-toggle-wheel-label">Колесо</span>
+        </button>
+
+        <button
+          id="btn-spin-wheel"
+          type="button"
+          class="hidden primary-btn px-6 py-2.5 sm:py-3 rounded-full text-sm font-semibold cursor-pointer"
+        >
+          Крутить колесо
+        </button>
+      </div>
+    </div>
+
+    <!-- Карточка слайдов -->
+    <div id="slides-controls" class="hidden pointer-events-auto w-full max-w-2xl">
+      <div id="slide-deck" class="slide-card rounded-3xl p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div id="slide-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"></div>
+          <span id="slide-counter" class="text-xs font-medium text-slate-400 shrink-0">1 / 4</span>
+        </div>
+
+        <div class="min-h-[82px] sm:min-h-[94px] flex flex-col justify-center">
+          <h3 id="slide-title" class="text-sm sm:text-base font-bold text-slate-900 mb-1"></h3>
+          <p id="slide-body" class="text-xs sm:text-sm leading-relaxed text-slate-600"></p>
+        </div>
+
+        <div class="mt-3 pt-2.5 border-t border-slate-200/70 flex items-center justify-between">
+          <button
+            id="btn-prev-slide"
+            type="button"
+            class="glass-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-slate-700 cursor-pointer"
+          >
+            ← Назад
+          </button>
+
+          <div id="slide-dots" class="flex items-center gap-1.5"></div>
+
+          <button
+            id="btn-next-slide"
+            type="button"
+            class="glass-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium text-slate-700 cursor-pointer"
+          >
+            Далее →
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Мягкое уведомление -->
+  <div
+    id="toast"
+    class="toast-msg fixed top-20 left-1/2 -translate-x-1/2 z-30 opacity-0 pointer-events-none glass-btn px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-slate-800"
+  ></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const CHEMISTRY_CLASSES = [
+        {
+          id: 'alkadienes',
+          name: 'Алкадиены',
+          formula: 'CₙH₂ₙ₋₂ (бутадиен-1,3)',
+          hue: 344,
+          color: '#d88ca0',
+          atoms: [
+            { x: -1.65, y: -0.35, z: 0.1, el: 'C', r: 15 },
+            { x: -0.55, y: 0.35, z: -0.1, el: 'C', r: 15 },
+            { x: 0.55, y: -0.35, z: 0.1, el: 'C', r: 15 },
+            { x: 1.65, y: 0.35, z: -0.1, el: 'C', r: 15 },
+            { x: -2.25, y: -1.15, z: 0.3, el: 'H', r: 9.5 },
+            { x: -2.15, y: 0.45, z: -0.4, el: 'H', r: 9.5 },
+            { x: -0.55, y: 1.35, z: 0.3, el: 'H', r: 9.5 },
+            { x: 0.55, y: -1.35, z: -0.3, el: 'H', r: 9.5 },
+            { x: 2.25, y: 1.15, z: 0.3, el: 'H', r: 9.5 },
+            { x: 2.15, y: -0.45, z: -0.4, el: 'H', r: 9.5 }
+          ],
+          bonds: [
+            [0, 1, 2], [1, 2, 1], [2, 3, 2],
+            [0, 4, 1], [0, 5, 1], [1, 6, 1], [2, 7, 1], [3, 8, 1], [3, 9, 1]
+          ],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Низшие алкадиены (бутадиен-1,3, изопрен) — газы или летучие жидкости без цвета, нерастворимые в воде, но хорошо растворимые в органических растворителях.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Характерны реакции присоединения (1,2- и 1,4-присоединение галогенов, водорода, галогеноводородов), полимеризации и окисления.'
+            },
+            {
+              title: 'Получение',
+              body: 'Дегидрирование алканов и алкенов (реакция Лебедева из этанола, каталитический крекинг углеводородов нефти).'
+            },
+            {
+              title: 'Применение',
+              body: 'Производство синтетических каучуков (СКБ, изопреновый каучук), шин, резинотехнических изделий, клеев и латексов.'
+            }
+          ]
+        },
+        {
+          id: 'cycloalkanes',
+          name: 'Циклоалканы',
+          formula: 'CₙH₂ₙ (циклогексан)',
+          hue: 264,
+          color: '#a393d6',
+          atoms: [
+            { x: 0, y: -1.35, z: 0.25, el: 'C', r: 15 },
+            { x: 1.18, y: -0.68, z: -0.25, el: 'C', r: 15 },
+            { x: 1.18, y: 0.68, z: 0.25, el: 'C', r: 15 },
+            { x: 0, y: 1.35, z: -0.25, el: 'C', r: 15 },
+            { x: -1.18, y: 0.68, z: 0.25, el: 'C', r: 15 },
+            { x: -1.18, y: -0.68, z: -0.25, el: 'C', r: 15 },
+            { x: 0, y: -2.25, z: 0.4, el: 'H', r: 9.5 },
+            { x: 2.02, y: -1.15, z: -0.4, el: 'H', r: 9.5 },
+            { x: 2.02, y: 1.15, z: 0.4, el: 'H', r: 9.5 },
+            { x: 0, y: 2.25, z: -0.4, el: 'H', r: 9.5 },
+            { x: -2.02, y: 1.15, z: 0.4, el: 'H', r: 9.5 },
+            { x: -2.02, y: -1.15, z: -0.4, el: 'H', r: 9.5 }
+          ],
+          bonds: [
+            [0, 1, 1], [1, 2, 1], [2, 3, 1], [3, 4, 1], [4, 5, 1], [5, 0, 1],
+            [0, 6, 1], [1, 7, 1], [2, 8, 1], [3, 9, 1], [4, 10, 1], [5, 11, 1]
+          ],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Циклопропан и циклобутан — газы, средние члены — жидкости с характерным запахом, высшие — твёрдые вещества. В воде не растворяются.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Малые циклы вступают в реакции раскрытия цикла (гидрирование, галогенирование). Циклогексан ведёт себя подобно алканам — реакции замещения.'
+            },
+            {
+              title: 'Получение',
+              body: 'Выделение из нефти, каталитическое гидрирование аренов (бензола до циклогексана), внутримолекулярная циклизация дигалогеналканов.'
+            },
+            {
+              title: 'Применение',
+              body: 'Растворители, сырьё для синтеза капролактама и нейлона, компоненты моторных топлив, в медицине (исторически — анестетики).'
+            }
+          ]
+        },
+        {
+          id: 'alkynes',
+          name: 'Алкины',
+          formula: 'CₙH₂ₙ₋₂ (ацетилен)',
+          hue: 26,
+          color: '#dfa073',
+          atoms: [
+            { x: -0.75, y: 0, z: 0, el: 'C', r: 16 },
+            { x: 0.75, y: 0, z: 0, el: 'C', r: 16 },
+            { x: -1.95, y: 0, z: 0, el: 'H', r: 10 },
+            { x: 1.95, y: 0, z: 0, el: 'H', r: 10 }
+          ],
+          bonds: [[0, 1, 3], [0, 2, 1], [1, 3, 1]],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Гомологи ацетилена по агрегатному состоянию близки к алкенам: C₂–C₄ — газы, C₅–C₁₆ — жидкости, высшие — твёрдые вещества. Малорастворимы в воде.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Реакции присоединения (гидрирование, галогенирование, гидратация по Кучерову), окисление, тримеризация и слабые кислотные свойства у терминальных алкинов.'
+            },
+            {
+              title: 'Получение',
+              body: 'Карбидный способ (из CaC₂ и воды), пиролиз метана, дегидрогалогенирование дигалогеналканов.'
+            },
+            {
+              title: 'Применение',
+              body: 'Газовая сварка и резка металлов, синтез уксусного альдегида, винилхлорида, акрилонитрила и растворителей.'
+            }
+          ]
+        },
+        {
+          id: 'arenes',
+          name: 'Арены',
+          formula: 'CₙH₂ₙ₋₆ (бензол)',
+          hue: 200,
+          color: '#78b6d6',
+          atoms: [
+            { x: 0, y: -1.3, z: 0, el: 'C', r: 15 },
+            { x: 1.13, y: -0.65, z: 0, el: 'C', r: 15 },
+            { x: 1.13, y: 0.65, z: 0, el: 'C', r: 15 },
+            { x: 0, y: 1.3, z: 0, el: 'C', r: 15 },
+            { x: -1.13, y: 0.65, z: 0, el: 'C', r: 15 },
+            { x: -1.13, y: -0.65, z: 0, el: 'C', r: 15 },
+            { x: 0, y: -2.25, z: 0, el: 'H', r: 9.5 },
+            { x: 1.95, y: -1.12, z: 0, el: 'H', r: 9.5 },
+            { x: 1.95, y: 1.12, z: 0, el: 'H', r: 9.5 },
+            { x: 0, y: 2.25, z: 0, el: 'H', r: 9.5 },
+            { x: -1.95, y: 1.12, z: 0, el: 'H', r: 9.5 },
+            { x: -1.95, y: -1.12, z: 0, el: 'H', r: 9.5 }
+          ],
+          bonds: [
+            [0, 1, 2], [1, 2, 1], [2, 3, 2], [3, 4, 1], [4, 5, 2], [5, 0, 1],
+            [0, 6, 1], [1, 7, 1], [2, 8, 1], [3, 9, 1], [4, 10, 1], [5, 11, 1]
+          ],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Ароматические углеводороды — жидкости (бензол, толуол) или твёрдые вещества (нафталин) со специфическим запахом, легче воды, токсичны, нерастворимы в воде.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Характерно электрофильное замещение (нитрование, галогенирование, алкилирование) с сохранением ароматического кольца; также гидрирование в жёстких условиях.'
+            },
+            {
+              title: 'Получение',
+              body: 'Риформинг нефтепродуктов, дегидрирование циклогексана, тримеризация ацетилена (реакция Зелинского), коксование каменного угля.'
+            },
+            {
+              title: 'Применение',
+              body: 'Производство полистирола, анилина, фенола, красителей, лекарственных средств, взрывчатых веществ и растворителей.'
+            }
+          ]
+        },
+        {
+          id: 'alcohols',
+          name: 'Спирты',
+          formula: 'R–OH (этанол)',
+          hue: 158,
+          color: '#7ac7a9',
+          atoms: [
+            { x: -1.15, y: 0.25, z: 0, el: 'C', r: 15 },
+            { x: 0.15, y: -0.35, z: 0.2, el: 'C', r: 15 },
+            { x: 1.35, y: 0.35, z: -0.1, el: 'O', r: 15 },
+            { x: 2.15, y: -0.15, z: 0.2, el: 'H', r: 9.5 },
+            { x: -1.95, y: -0.35, z: 0.4, el: 'H', r: 9.5 },
+            { x: -1.25, y: 1.25, z: -0.3, el: 'H', r: 9.5 },
+            { x: 0.15, y: -1.35, z: -0.3, el: 'H', r: 9.5 },
+            { x: 0.15, y: -0.1, z: 1.2, el: 'H', r: 9.5 }
+          ],
+          bonds: [
+            [0, 1, 1], [1, 2, 1], [2, 3, 1],
+            [0, 4, 1], [0, 5, 1], [1, 6, 1], [1, 7, 1]
+          ],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Низшие спирты — бесцветные жидкости с характерным запахом, смешиваются с водой в любых соотношениях за счёт водородных связей; имеют высокие температуры кипения.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Взаимодействие с щелочными металлами (алкоголяты), этерификация с кислотами, дегидратация (алкены или простые эфиры), окисление до альдегидов и кислот.'
+            },
+            {
+              title: 'Получение',
+              body: 'Гидратация алкенов, брожение углеводов (этанол), синтез из СО и H₂ (метанол), гидролиз галогеналканов.'
+            },
+            {
+              title: 'Применение',
+              body: 'Антисептики и медицина, растворители, парфюмерия, топливные добавки (биоэтанол), синтез сложных эфиров и пластмасс.'
+            }
+          ]
+        },
+        {
+          id: 'aldehydes',
+          name: 'Альдегиды',
+          formula: 'R–CHO (этанaль)',
+          hue: 48,
+          color: '#dcc278',
+          atoms: [
+            { x: -1.05, y: 0.35, z: 0, el: 'C', r: 15 },
+            { x: 0.35, y: -0.15, z: 0, el: 'C', r: 15 },
+            { x: 1.45, y: 0.55, z: 0, el: 'O', r: 15 },
+            { x: 0.55, y: -1.25, z: 0, el: 'H', r: 9.5 },
+            { x: -1.85, y: -0.25, z: 0.4, el: 'H', r: 9.5 },
+            { x: -1.15, y: 1.35, z: -0.3, el: 'H', r: 9.5 },
+            { x: -1.15, y: 0.1, z: -1.0, el: 'H', r: 9.5 }
+          ],
+          bonds: [
+            [0, 1, 1], [1, 2, 2], [1, 3, 1],
+            [0, 4, 1], [0, 5, 1], [0, 6, 1]
+          ],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Формальдегид — газ с резким запахом, большинство альдегидов — жидкости, высшие — твёрдые вещества. Низшие хорошо растворимы в воде.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Легко окисляются до карбоновых кислот (реакция «серебряного зеркала», реакция с Cu(OH)₂) и восстанавливаются до первичных спиртов; реакции присоединения по C=O.'
+            },
+            {
+              title: 'Получение',
+              body: 'Окисление первичных спиртов, гидратация ацетилена (реакция Кучерова), окисление углеводородов.'
+            },
+            {
+              title: 'Применение',
+              body: 'Производство фенолоформальдегидных смол, уксусной кислоты, душистых веществ (цитраль, ванилин), дезинфицирующих средств.'
+            }
+          ]
+        },
+        {
+          id: 'alkenes',
+          name: 'Алкены',
+          formula: 'CₙH₂ₙ (этилен)',
+          hue: 184,
+          color: '#7ac5cf',
+          atoms: [
+            { x: -0.75, y: 0, z: 0, el: 'C', r: 15 },
+            { x: 0.75, y: 0, z: 0, el: 'C', r: 15 },
+            { x: -1.65, y: -0.95, z: 0, el: 'H', r: 9.5 },
+            { x: -1.65, y: 0.95, z: 0, el: 'H', r: 9.5 },
+            { x: 1.65, y: -0.95, z: 0, el: 'H', r: 9.5 },
+            { x: 1.65, y: 0.95, z: 0, el: 'H', r: 9.5 }
+          ],
+          bonds: [[0, 1, 2], [0, 2, 1], [0, 3, 1], [1, 4, 1], [1, 5, 1]],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'C₂–C₄ — газы без цвета, C₅–C₁₇ — жидкости, высшие — твёрдые вещества. Практически нерастворимы в воде, ниже плотности воды.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Типичны реакции электрофильного присоединения (гидрирование, галогенирование, гидрогалогенирование по правилу Марковникова), полимеризация и обесцвечивание KMnO₄.'
+            },
+            {
+              title: 'Получение',
+              body: 'Крекинг и дегидрирование алканов, дегидратация спиртов, дегалогенирование дигалогеналканов.'
+            },
+            {
+              title: 'Применение',
+              body: 'Синтез полиэтилена, полипропилена, этиленгликоля, этанола, ускорение созревания плодов.'
+            }
+          ]
+        },
+        {
+          id: 'alkanes',
+          name: 'Алканы',
+          formula: 'CₙH₂ₙ₊₂ (метан)',
+          hue: 222,
+          color: '#86a5d9',
+          atoms: [
+            { x: 0, y: 0, z: 0, el: 'C', r: 16.5 },
+            { x: 0, y: -1.55, z: 0.3, el: 'H', r: 10 },
+            { x: 1.45, y: 0.65, z: 0.4, el: 'H', r: 10 },
+            { x: -1.45, y: 0.65, z: 0.3, el: 'H', r: 10 },
+            { x: 0, y: 0.4, z: -1.5, el: 'H', r: 10 }
+          ],
+          bonds: [[0, 1, 1], [0, 2, 1], [0, 3, 1], [0, 4, 1]],
+          slides: [
+            {
+              title: 'Физические свойства',
+              body: 'Предельные углеводороды: C₁–C₄ — газы, C₅–C₁₇ — жидкости, C₁₈+ — твёрдые вещества (парафины). Неполярны, нерастворимы в воде.'
+            },
+            {
+              title: 'Химические свойства',
+              body: 'Химически инертны; вступают в радикальное замещение (галогенирование, нитрование), термический крекинг, изомеризацию и горение с выделением тепла.'
+            },
+            {
+              title: 'Получение',
+              body: 'Природный газ и нефть, синтез Вюрца, гидрирование алкенов и алкинов, декарбоксилирование солей карбоновых кислот.'
+            },
+            {
+              title: 'Применение',
+              body: 'Топливо (природный газ, бензин, керосин, дизель), смазочные масла, вазелин, парафин, исходное сырьё нефтехимии.'
+            }
+          ]
+        }
+      ];
+
+      // Безопасное получение DOM-элементов
+      const canvas = document.getElementById('stage-canvas');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      if (!canvas || !ctx) return;
+
+      const dom = {
+        btnHome: document.getElementById('btn-home'),
+        brandBadge: document.getElementById('brand-badge'),
+        brandDot: document.getElementById('brand-dot'),
+        classHeaderInfo: document.getElementById('class-header-info'),
+        headerClassTitle: document.getElementById('header-class-title'),
+        headerClassFormula: document.getElementById('header-class-formula'),
+        wheelStatusPill: document.getElementById('wheel-status-pill'),
+        wheelStatusText: document.getElementById('wheel-status-text'),
+        entryControls: document.getElementById('entry-controls'),
+        wheelControls: document.getElementById('wheel-controls'),
+        slidesControls: document.getElementById('slides-controls'),
+        btnStart: document.getElementById('btn-start'),
+        selectedActionWrap: document.getElementById('selected-action-wrap'),
+        btnShowClass: document.getElementById('btn-show-class'),
+        btnToggleWheel: document.getElementById('btn-toggle-wheel'),
+        btnToggleWheelLabel: document.getElementById('btn-toggle-wheel-label'),
+        btnSpinWheel: document.getElementById('btn-spin-wheel'),
+        slideTabs: document.getElementById('slide-tabs'),
+        slideDots: document.getElementById('slide-dots'),
+        slideCounter: document.getElementById('slide-counter'),
+        slideTitle: document.getElementById('slide-title'),
+        slideBody: document.getElementById('slide-body'),
+        btnPrevSlide: document.getElementById('btn-prev-slide'),
+        btnNextSlide: document.getElementById('btn-next-slide'),
+        slideDeck: document.getElementById('slide-deck'),
+        toast: document.getElementById('toast')
+      };
+
+      // Состояние приложения
+      // 'entry' | 'expanding' | 'wheel' | 'exploding' | 'detail' | 'returning'
+      let phase = 'entry';
+      let wheelFortuneMode = false;
+      let selectedIndex = -1;
+      let wheelResultReady = false;
+      let currentSlideIndex = 0;
+      let isTransitioning = false;
+      let rafId = null;
+      let toastTimer = null;
+
+      let width = Math.max(320, window.innerWidth || 1024);
+      let height = Math.max(480, window.innerHeight || 768);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Малый медленно прыгающий шарик
+      const orbState = {
+        hue: 208,
+        expand: 0 // 0 = шарик, 1 = кольцо
+      };
+
+      // Колесо и секторы
+      const wheelState = {
+        offsetY: 0,
+        targetOffsetY: 0,
+        rotation: 0,
+        angularVel: 0,
+        spinning: false,
+        lastSector: -1,
+        pointerRest: 0,
+        pullOut: new Array(8).fill(0),
+        sectorBurstAlpha: 1
+      };
+
+      // Взрыв выбранного сектора и сборка молекулы
+      const molState = {
+        explosionProgress: 0, // 0..1: радиальный взрыв осколков сектора
+        assemblyProgress: 0,  // 0..1: сборка в молекулярную структуру
+        targetAssembly: 0,
+        rotX: 0.24,
+        rotY: 0,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        shards: [],
+        shockwaveR: 0,
+        shockwaveAlpha: 0
+      };
+
+      function showToast(text) {
+        if (!dom.toast) return;
+        dom.toast.textContent = text;
+        dom.toast.style.opacity = '1';
+        dom.toast.style.transform = 'translate(-50%, 0)';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          dom.toast.style.opacity = '0';
+          dom.toast.style.transform = 'translate(-50%, -6px)';
+        }, 2100);
+      }
+
+      function resizeCanvas() {
+        width = Math.max(320, window.innerWidth || 1024);
+        height = Math.max(480, window.innerHeight || 768);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function getWheelGeometry() {
+        const minDim = Math.min(width, height);
+        const outerR = Math.max(96, Math.min(minDim * 0.31, 198));
+        const innerR = outerR * 0.35;
+        const cx = width * 0.5;
+        const cy = height * 0.49 + wheelState.offsetY;
+        return { cx, cy, outerR, innerR };
+      }
+
+      function updateAmbientSides(time) {
+        const baseHue = (phase === 'detail' || phase === 'exploding') && selectedIndex >= 0
+          ? CHEMISTRY_CLASSES[selectedIndex].hue
+          : orbState.hue;
+
+        const leftHue = ((baseHue + Math.sin(time * 0.00028) * 22) % 360 + 360) % 360;
+        const rightHue = ((baseHue + 52 + Math.cos(time * 0.00024) * 24) % 360 + 360) % 360;
+        const pulse = 0.18 + Math.sin(time * 0.0006) * 0.04;
+
+        document.documentElement.style.setProperty('--glow-left-hue', leftHue.toFixed(1));
+        document.documentElement.style.setProperty('--glow-right-hue', rightHue.toFixed(1));
+        document.documentElement.style.setProperty('--glow-left-alpha', pulse.toFixed(3));
+        document.documentElement.style.setProperty('--glow-right-alpha', (pulse * 0.92).toFixed(3));
+
+        if (dom.brandDot) {
+          dom.brandDot.style.backgroundColor = `hsla(${leftHue.toFixed(0)}, 55%, 58%, 0.95)`;
+        }
+      }
+
+      // Создаёт осколки-шарики из выбранного сектора для настоящего взрыва с последующей сборкой
+      function buildSectorShards(classIdx) {
+        const cls = CHEMISTRY_CLASSES[classIdx];
+        if (!cls) return;
+
+        const { cx, cy, outerR, innerR } = getWheelGeometry();
+        const sectorAngle = (Math.PI * 2) / 8;
+        const startAngle = classIdx * sectorAngle - Math.PI / 2 + wheelState.rotation;
+        const midAngle = startAngle + sectorAngle * 0.5;
+        const pull = wheelState.pullOut[classIdx] || 0;
+        const originX = cx + Math.cos(midAngle) * (outerR * 0.68 + pull);
+        const originY = cy + Math.sin(midAngle) * (outerR * 0.68 + pull);
+
+        const scale = Math.max(22, Math.min(width * 0.064, 48));
+        const molCenterY = height * 0.36;
+        const atomCount = cls.atoms.length;
+
+        molState.shards = cls.atoms.map((atom, i) => {
+          const spreadAngle = midAngle + (Math.random() - 0.5) * 1.65;
+          const burstSpeed = 135 + (i % 4) * 52;
+          const burstX = cx + Math.cos(spreadAngle) * (outerR * 0.55 + burstSpeed * 0.65);
+          const burstY = (cy - height * 0.12) + Math.sin(spreadAngle) * (outerR * 0.45 + burstSpeed * 0.55);
+
+          // Начальные точки распределены по самому сектору
+          const fracR = innerR + ((i % 3) + 0.5) * ((outerR - innerR) / 3.2);
+          const fracA = startAngle + ((i + 0.5) / atomCount) * sectorAngle;
+
+          return {
+            atom,
+            startX: cx + Math.cos(fracA) * fracR,
+            startY: cy + Math.sin(fracA) * fracR,
+            burstX,
+            burstY,
+            targetX: atom.x * scale,
+            targetY: atom.y * scale,
+            targetZ: atom.z * scale,
+            r: atom.r * Math.max(0.75, Math.min(width / 740, 1.12))
+          };
+        });
+
+        molState.shockwaveR = 14;
+        molState.shockwaveAlpha = 0.85;
+      }
+
+      function renderSlides() {
+        if (selectedIndex < 0) return;
+        const cls = CHEMISTRY_CLASSES[selectedIndex];
+        const slide = cls.slides[currentSlideIndex] || cls.slides[0];
+
+        dom.slideTitle.textContent = slide.title;
+        dom.slideBody.textContent = slide.body;
+        dom.slideCounter.textContent = `${currentSlideIndex + 1} / ${cls.slides.length}`;
+
+        dom.slideTabs.innerHTML = '';
+        dom.slideDots.innerHTML = '';
+
+        cls.slides.forEach((s, idx) => {
+          const tab = document.createElement('button');
+          tab.type = 'button';
+          tab.textContent = s.title.split(' ')[0];
+          tab.className = idx === currentSlideIndex
+            ? 'px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-slate-900 text-white cursor-pointer shrink-0'
+            : 'px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0';
+          tab.addEventListener('click', () => {
+            currentSlideIndex = idx;
+            renderSlides();
+          });
+          dom.slideTabs.appendChild(tab);
+
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.setAttribute('aria-label', `Слайд ${idx + 1}`);
+          dot.className = idx === currentSlideIndex
+            ? 'w-5 h-1.5 rounded-full bg-slate-900 transition-all cursor-pointer'
+            : 'w-1.5 h-1.5 rounded-full bg-slate-300 hover:bg-slate-400 transition-all cursor-pointer';
+          dot.addEventListener('click', () => {
+            currentSlideIndex = idx;
+            renderSlides();
+          });
+          dom.slideDots.appendChild(dot);
+        });
+
+        dom.btnPrevSlide.disabled = currentSlideIndex === 0;
+        dom.btnNextSlide.disabled = currentSlideIndex === cls.slides.length - 1;
+        dom.btnPrevSlide.style.opacity = currentSlideIndex === 0 ? '0.45' : '1';
+        dom.btnNextSlide.style.opacity = currentSlideIndex === cls.slides.length - 1 ? '0.45' : '1';
+      }
+
+      function syncUI() {
+        const isEntry = phase === 'entry';
+        const isWheel = phase === 'wheel' || phase === 'expanding';
+        const isDetail = phase === 'detail';
+
+        dom.entryControls.classList.toggle('hidden', !isEntry);
+        dom.wheelControls.classList.toggle('hidden', !isWheel);
+        dom.slidesControls.classList.toggle('hidden', !isDetail);
+
+        dom.btnHome.classList.toggle('hidden', isEntry);
+        dom.btnHome.disabled = isTransitioning;
+        dom.brandBadge.classList.toggle('hidden', isDetail || phase === 'exploding');
+        dom.classHeaderInfo.classList.toggle('hidden', !isDetail);
+
+        dom.wheelStatusPill.classList.toggle('hidden', !(isWheel && wheelFortuneMode));
+        dom.btnSpinWheel.classList.toggle('hidden', !(isWheel && wheelFortuneMode));
+        dom.btnSpinWheel.disabled = wheelState.spinning || isTransitioning;
+        dom.btnToggleWheel.disabled = wheelState.spinning || isTransitioning;
+
+        if (isWheel) {
+          dom.btnToggleWheelLabel.textContent = wheelFortuneMode ? 'Обычный круг' : 'Колесо';
+          if (wheelFortuneMode) {
+            if (wheelState.spinning) {
+              dom.wheelStatusText.textContent = 'Колесо вращается...';
+              dom.selectedActionWrap.classList.add('hidden');
+            } else if (wheelResultReady && selectedIndex >= 0) {
+              const cls = CHEMISTRY_CLASSES[selectedIndex];
+              dom.wheelStatusText.textContent = `Остановилось: ${cls.name}`;
+              dom.btnShowClass.textContent = `Просмотр (${cls.name})`;
+              dom.selectedActionWrap.classList.remove('hidden');
+            } else {
+              dom.wheelStatusText.textContent = 'Нажмите «Крутить колесо»';
+              dom.selectedActionWrap.classList.add('hidden');
+            }
+          } else if (selectedIndex >= 0) {
+            const cls = CHEMISTRY_CLASSES[selectedIndex];
+            dom.btnShowClass.textContent = `Показать о ${cls.name}`;
+            dom.selectedActionWrap.classList.remove('hidden');
+          } else {
+            dom.selectedActionWrap.classList.add('hidden');
+          }
+        }
+
+        if (isDetail && selectedIndex >= 0) {
+          const cls = CHEMISTRY_CLASSES[selectedIndex];
+          dom.headerClassTitle.textContent = cls.name;
+          dom.headerClassFormula.textContent = cls.formula;
+          renderSlides();
+        }
+      }
+
+      // Обработчики кнопок
+      dom.btnStart.addEventListener('click', () => {
+        if (isTransitioning || phase !== 'entry') return;
+        phase = 'expanding';
+        wheelFortuneMode = false;
+        selectedIndex = -1;
+        wheelResultReady = false;
+        wheelState.targetOffsetY = 0;
+        wheelState.sectorBurstAlpha = 1;
+        syncUI();
+      });
+
+      dom.btnToggleWheel.addEventListener('click', () => {
+        if (wheelState.spinning || isTransitioning) return;
+        wheelFortuneMode = !wheelFortuneMode;
+        wheelResultReady = false;
+        wheelState.angularVel = 0;
+        if (!wheelFortuneMode) {
+          wheelState.rotation = 0;
+          wheelState.pointerRest = 0;
+        }
+        syncUI();
+      });
+
+      dom.btnSpinWheel.addEventListener('click', () => {
+        if (wheelState.spinning || isTransitioning) return;
+        wheelResultReady = false;
+        wheelState.spinning = true;
+        // Сдержанный реалистичный импульс без чрезмерного вращения
+        wheelState.angularVel = 0.16 + Math.random() * 0.07;
+        syncUI();
+      });
+
+      dom.btnShowClass.addEventListener('click', () => {
+        if (selectedIndex < 0 || wheelState.spinning || isTransitioning) return;
+        isTransitioning = true;
+        phase = 'exploding';
+        currentSlideIndex = 0;
+        buildSectorShards(selectedIndex);
+        molState.explosionProgress = 0;
+        molState.assemblyProgress = 0;
+        molState.targetAssembly = 1;
+        wheelState.sectorBurstAlpha = 0;
+        wheelState.targetOffsetY = height * 0.86;
+        syncUI();
+      });
+
+      dom.btnHome.addEventListener('click', () => {
+        if (wheelState.spinning || isTransitioning) return;
+        if (phase === 'detail' || phase === 'exploding') {
+          isTransitioning = true;
+          phase = 'returning';
+          molState.targetAssembly = 0;
+          wheelState.targetOffsetY = 0;
+          wheelResultReady = false;
+          syncUI();
+        } else if (phase === 'wheel' || phase === 'expanding') {
+          phase = 'entry';
+          wheelFortuneMode = false;
+          selectedIndex = -1;
+          wheelResultReady = false;
+          wheelState.rotation = 0;
+          wheelState.pullOut.fill(0);
+          wheelState.sectorBurstAlpha = 1;
+          syncUI();
+        }
+      });
+
+      dom.btnPrevSlide.addEventListener('click', () => {
+        if (currentSlideIndex > 0) {
+          currentSlideIndex--;
+          renderSlides();
+        }
+      });
+
+      dom.btnNextSlide.addEventListener('click', () => {
+        if (selectedIndex >= 0 && currentSlideIndex < CHEMISTRY_CLASSES[selectedIndex].slides.length - 1) {
+          currentSlideIndex++;
+          renderSlides();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (phase !== 'detail') return;
+        if (e.key === 'ArrowRight' && currentSlideIndex < 3) {
+          currentSlideIndex++;
+          renderSlides();
+        } else if (e.key === 'ArrowLeft' && currentSlideIndex > 0) {
+          currentSlideIndex--;
+          renderSlides();
+        }
+      });
+
+      let slideTouchStartX = 0;
+      dom.slideDeck.addEventListener('touchstart', (e) => {
+        if (e.changedTouches && e.changedTouches[0]) {
+          slideTouchStartX = e.changedTouches[0].clientX;
+        }
+      }, { passive: true });
+
+      dom.slideDeck.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - slideTouchStartX;
+        if (Math.abs(dx) > 45) {
+          if (dx < 0 && currentSlideIndex < 3) {
+            currentSlideIndex++;
+            renderSlides();
+          } else if (dx > 0 && currentSlideIndex > 0) {
+            currentSlideIndex--;
+            renderSlides();
+          }
+        }
+      }, { passive: true });
+
+      function hitTestSector(px, py) {
+        const { cx, cy, outerR, innerR } = getWheelGeometry();
+        const dx = px - cx;
+        const dy = py - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < innerR * 0.65 || dist > outerR * 1.25) return -1;
+
+        const sectorAngle = (Math.PI * 2) / 8;
+        let angle = Math.atan2(dy, dx) + Math.PI / 2 - wheelState.rotation;
+        angle = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        return Math.floor(angle / sectorAngle) % 8;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if ((phase === 'wheel') && !wheelState.spinning && !isTransitioning) {
+          const hit = hitTestSector(e.clientX, e.clientY);
+          if (hit >= 0) {
+            if (hit === selectedIndex) {
+              // Повторное нажатие на выбранный сектор: снимаем выделение и подсветку границы
+              selectedIndex = -1;
+              wheelResultReady = false;
+              showToast('Выделение снято');
+            } else {
+              selectedIndex = hit;
+              wheelResultReady = false;
+            }
+            syncUI();
+          }
+        } else if (phase === 'detail') {
+          molState.dragging = true;
+          molState.lastX = e.clientX;
+          molState.lastY = e.clientY;
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (phase === 'detail' && molState.dragging) {
+          const dx = e.clientX - molState.lastX;
+          const dy = e.clientY - molState.lastY;
+          molState.rotY += dx * 0.012;
+          molState.rotX = Math.max(-1.1, Math.min(1.1, molState.rotX + dy * 0.012));
+          molState.lastX = e.clientX;
+          molState.lastY = e.clientY;
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        molState.dragging = false;
+      });
+
+      window.addEventListener('pointercancel', () => {
+        molState.dragging = false;
+      });
+
+      // Малый медленно прыгающий шарик в начале
+      function drawSmallBouncingOrb(time) {
+        const groundY = height * 0.63;
+        const radius = Math.max(24, Math.min(width, height) * 0.056);
+
+        // Медленный цикл отскока
+        const cycle = (time * 0.00095) % 1;
+        const arc = 4 * cycle * (1 - cycle);
+        const y = groundY - radius - arc * Math.min(height * 0.14, 78);
+
+        const squash = Math.max(0, 1 - arc * 8);
+        const sx = 1 + squash * 0.22;
+        const sy = 1 - squash * 0.18;
+
+        orbState.hue = (time * 0.012) % 360;
+
+        // Тень на невидимой земле
+        ctx.save();
+        ctx.translate(width * 0.5, groundY + 8);
+        ctx.scale(0.65 + arc * 0.45, 0.22);
+        const shadow = ctx.createRadialGradient(0, 0, 2, 0, 0, radius * 1.4);
+        shadow.addColorStop(0, 'rgba(15, 23, 42, 0.13)');
+        shadow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = shadow;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Пастельный шарик
+        ctx.save();
+        ctx.translate(width * 0.5, y);
+        ctx.scale(sx, sy);
+
+        const grad = ctx.createRadialGradient(
+          -radius * 0.3,
+          -radius * 0.3,
+          radius * 0.06,
+          0,
+          0,
+          radius * 1.05
+        );
+        grad.addColorStop(0, `hsla(${orbState.hue}, 55%, 88%, 1)`);
+        grad.addColorStop(0.55, `hsla(${orbState.hue}, 48%, 72%, 1)`);
+        grad.addColorStop(1, `hsla(${(orbState.hue + 32) % 360}, 45%, 60%, 1)`);
+
+        ctx.fillStyle = grad;
+        ctx.shadowColor = `hsla(${orbState.hue}, 48%, 65%, 0.25)`;
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Кольцо из 8 связанных пастельных секторов
+      function drawRing(time) {
+        const { cx, cy, outerR, innerR } = getWheelGeometry();
+        const sectorAngle = (Math.PI * 2) / 8;
+        const expand = orbState.expand;
+
+        for (let i = 0; i < 8; i++) {
+          const cls = CHEMISTRY_CLASSES[i];
+          const isSelected = i === selectedIndex;
+          const isExplodingSelected = isSelected && (phase === 'exploding' || phase === 'detail' || phase === 'returning');
+
+          const targetPull = isSelected && phase === 'wheel' ? 14 : 0;
+          wheelState.pullOut[i] += (targetPull - wheelState.pullOut[i]) * 0.14;
+
+          const startAngle = i * sectorAngle - Math.PI / 2 + wheelState.rotation;
+          const endAngle = startAngle + sectorAngle;
+          const midAngle = (startAngle + endAngle) * 0.5;
+          const pull = wheelState.pullOut[i] * expand;
+
+          const rOut = innerR + (outerR - innerR) * expand;
+          const rIn = innerR * expand;
+
+          const sx = cx + Math.cos(midAngle) * pull;
+          const sy = cy + Math.sin(midAngle) * pull;
+
+          ctx.save();
+          if (isExplodingSelected) {
+            ctx.globalAlpha = Math.max(0, wheelState.sectorBurstAlpha);
+          }
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(4, rOut), startAngle, endAngle);
+          if (rIn > 1) {
+            ctx.arc(sx, sy, rIn, endAngle, startAngle, true);
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+
+          ctx.fillStyle = isSelected ? cls.color : `${cls.color}cc`;
+          if (isSelected && phase === 'wheel') {
+            ctx.shadowColor = cls.color;
+            ctx.shadowBlur = 22;
+          }
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.lineWidth = isSelected ? 3 : 1.3;
+          ctx.strokeStyle = isSelected ? '#ffffff' : 'rgba(255, 255, 255, 0.78)';
+          ctx.stroke();
+
+          if (expand > 0.65 && !isExplodingSelected) {
+            const labelR = (rOut + rIn) * 0.54;
+            const lx = sx + Math.cos(midAngle) * labelR;
+            const ly = sy + Math.sin(midAngle) * labelR;
+
+            ctx.save();
+            ctx.globalAlpha = (expand - 0.65) / 0.35;
+            ctx.translate(lx, ly);
+            let textAngle = midAngle + Math.PI / 2;
+            if (textAngle > Math.PI / 2 && textAngle < (Math.PI * 3) / 2) {
+              textAngle += Math.PI;
+            }
+            ctx.rotate(textAngle);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `600 ${Math.max(10, Math.min(outerR * 0.068, 13.5))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(cls.name, 0, 0);
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        // Центральный диск
+        if (expand > 0.3) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, innerR * 0.9 * expand, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `600 ${Math.max(10, Math.min(innerR * 0.21, 14))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(wheelFortuneMode ? 'КОЛЕСО' : '8 КЛАССОВ', cx, cy);
+          ctx.restore();
+        }
+
+        // Стрелка колеса фортуны, на которую слегка опирается колесо
+        if (wheelFortuneMode && wheelState.offsetY < height * 0.42) {
+          const arrowY = cy - outerR - 2 + wheelState.pointerRest * 5;
+          ctx.save();
+          ctx.translate(cx, arrowY);
+          ctx.beginPath();
+          ctx.moveTo(0, 16);
+          ctx.lineTo(-12, -13);
+          ctx.lineTo(12, -13);
+          ctx.closePath();
+          ctx.fillStyle = '#0f172a';
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+          ctx.shadowBlur = 8;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Ударная волна взрыва сектора и сборка молекулы
+      function drawExplosionAndMolecule() {
+        if (selectedIndex < 0 || molState.shards.length === 0) return;
+        if (molState.explosionProgress <= 0.01 && molState.assemblyProgress <= 0.01) return;
+
+        const cls = CHEMISTRY_CLASSES[selectedIndex];
+        const { cx, cy } = getWheelGeometry();
+
+        // Радиальная ударная волна при взрыве сектора
+        if (molState.shockwaveAlpha > 0.01) {
+          ctx.save();
+          ctx.strokeStyle = cls.color;
+          ctx.globalAlpha = molState.shockwaveAlpha;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(cx, cy - height * 0.08, molState.shockwaveR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          molState.shockwaveR += 4.2;
+          molState.shockwaveAlpha *= 0.968;
+        }
+
+        if (!molState.dragging) {
+          molState.rotY += 0.0055;
+        }
+
+        const cosY = Math.cos(molState.rotY);
+        const sinY = Math.sin(molState.rotY);
+        const cosX = Math.cos(molState.rotX);
+        const sinX = Math.sin(molState.rotX);
+
+        const molCenterX = width * 0.5;
+        const molCenterY = height * 0.36;
+        const t = molState.assemblyProgress;
+        const easeT = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        const projected = molState.shards.map((s) => {
+          const x1 = s.targetX * cosY - s.targetZ * sinY;
+          const z1 = s.targetZ * cosY + s.targetX * sinY;
+          const y2 = s.targetY * cosX - z1 * sinX;
+          const z2 = z1 * cosX + s.targetY * sinX;
+
+          const molX = molCenterX + x1;
+          const molY = molCenterY + y2;
+
+          let px;
+          let py;
+          if (easeT < 0.58) {
+            // Увеличенная фаза медленного разлёта частиц сектора
+            const rawK = easeT / 0.58;
+            const k = 1 - Math.pow(1 - rawK, 2.2);
+            px = s.startX + (s.burstX - s.startX) * k;
+            py = s.startY + (s.burstY - s.startY) * k;
+          } else {
+            // Плавная сборка молекулярной структуры
+            const rawK = (easeT - 0.58) / 0.42;
+            const k = rawK < 0.5 ? 2 * rawK * rawK : 1 - Math.pow(-2 * rawK + 2, 2) / 2;
+            px = s.burstX + (molX - s.burstX) * k;
+            py = s.burstY + (molY - s.burstY) * k;
+          }
+
+          return {
+            x: px,
+            y: py,
+            z: z2,
+            r: s.r * (1 + z2 * 0.0035),
+            el: s.atom.el
+          };
+        });
+
+        // Ковалентные связи появляются по мере сборки
+        const bondAlpha = Math.max(0, (easeT - 0.58) / 0.42);
+        if (bondAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = bondAlpha;
+          ctx.strokeStyle = '#64748b';
+          ctx.lineCap = 'round';
+          cls.bonds.forEach(([aIdx, bIdx, order]) => {
+            const a = projected[aIdx];
+            const b = projected[bIdx];
+            if (!a || !b) return;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+            const offsets = order === 1 ? [0] : order === 2 ? [-3.2, 3.2] : [-5.5, 0, 5.5];
+            ctx.lineWidth = order === 1 ? 3.2 : 2.4;
+            offsets.forEach((off) => {
+              ctx.beginPath();
+              ctx.moveTo(a.x + nx * off, a.y + ny * off);
+              ctx.lineTo(b.x + nx * off, b.y + ny * off);
+              ctx.stroke();
+            });
+          });
+          ctx.restore();
+        }
+
+        const sorted = [...projected].sort((a, b) => a.z - b.z);
+        sorted.forEach((atom) => {
+          const isOxygen = atom.el === 'O';
+          const isHydrogen = atom.el === 'H';
+          const baseColor = isOxygen ? '#d97777' : isHydrogen ? '#cbd5e1' : cls.color;
+
+          ctx.save();
+          const grad = ctx.createRadialGradient(
+            atom.x - atom.r * 0.35,
+            atom.y - atom.r * 0.35,
+            atom.r * 0.1,
+            atom.x,
+            atom.y,
+            atom.r
+          );
+          if (isHydrogen) {
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(1, '#94a3b8');
+          } else {
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.42, baseColor);
+            grad.addColorStop(1, '#334155');
+          }
+
+          ctx.fillStyle = grad;
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(atom.x, atom.y, atom.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = isHydrogen ? '#0f172a' : '#ffffff';
+          ctx.font = `700 ${Math.max(8.5, Math.round(atom.r * 0.72))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(atom.el, atom.x, atom.y + 0.5);
+          ctx.restore();
+        });
+      }
+
+      function animate(time = 0) {
+        try {
+          ctx.clearRect(0, 0, width, height);
+          updateAmbientSides(time);
+
+          // Раскрытие шарика в кольцо
+          const targetExpand = phase === 'entry' ? 0 : 1;
+          orbState.expand += (targetExpand - orbState.expand) * 0.085;
+          if (phase === 'expanding' && orbState.expand > 0.96) {
+            orbState.expand = 1;
+            phase = 'wheel';
+            syncUI();
+          }
+
+          // Вертикальное движение кольца
+          wheelState.offsetY += (wheelState.targetOffsetY - wheelState.offsetY) * 0.085;
+
+          // Сдержанное вращение колеса фортуны
+          if (wheelState.spinning) {
+            wheelState.rotation += wheelState.angularVel;
+            wheelState.angularVel *= 0.981;
+
+            const sectorAngle = (Math.PI * 2) / 8;
+            const norm = ((wheelState.rotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+            const curSector = Math.floor((Math.PI * 2 - norm) / sectorAngle) % 8;
+
+            if (curSector !== wheelState.lastSector) {
+              wheelState.lastSector = curSector;
+              wheelState.pointerRest = 1;
+            }
+
+            if (wheelState.angularVel < 0.0055) {
+              wheelState.spinning = false;
+              wheelState.angularVel = 0;
+              selectedIndex = curSector;
+              wheelResultReady = true;
+              syncUI();
+              showToast(`Выбрано: ${CHEMISTRY_CLASSES[selectedIndex].name}`);
+            }
+          }
+
+          wheelState.pointerRest *= 0.84;
+
+          // Взрыв и сборка молекулы
+          if (phase === 'exploding') {
+            molState.explosionProgress = Math.min(1, molState.explosionProgress + 0.025);
+            molState.assemblyProgress += (molState.targetAssembly - molState.assemblyProgress) * 0.024;
+            if (molState.assemblyProgress > 0.985 && Math.abs(wheelState.offsetY - wheelState.targetOffsetY) < 10) {
+              molState.assemblyProgress = 1;
+              phase = 'detail';
+              isTransitioning = false;
+              syncUI();
+            }
+          } else if (phase === 'returning') {
+            // Медленный распад молекулы на частицы и возврат сектора в кольцо
+            molState.assemblyProgress += (molState.targetAssembly - molState.assemblyProgress) * 0.032;
+            wheelState.sectorBurstAlpha += (1 - wheelState.sectorBurstAlpha) * 0.036;
+            if (molState.assemblyProgress < 0.03 && Math.abs(wheelState.offsetY) < 8) {
+              molState.assemblyProgress = 0;
+              molState.explosionProgress = 0;
+              molState.shards = [];
+              wheelState.sectorBurstAlpha = 1;
+              phase = 'wheel';
+              isTransitioning = false;
+              syncUI();
+            }
+          }
+
+          if (phase === 'entry' && orbState.expand < 0.02) {
+            drawSmallBouncingOrb(time);
+          } else {
+            drawRing(time);
+            drawExplosionAndMolecule();
+          }
+        } catch (err) {
+          // Предотвращаем падение цикла анимации
+          isTransitioning = false;
+        }
+
+        rafId = requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('beforeunload', () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+      });
+
+      resizeCanvas();
+      syncUI();
+      rafId = requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
